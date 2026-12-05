@@ -6,6 +6,11 @@ It is very flexible, allowing you to define your own basic token type and build 
 a grammar. The only drawback to this library is that it is unable to automatically resolve ambiguous
 grammars. So your grammar needs to be determinable by looking at most a few tokens ahead.
 
+## Documentation
+
+- [Tutorial](docs/tutorial.md) — build a small parser with reusable rules, lookahead, and factories.
+- [Reference](docs/reference.md) — tokenizer, expectation stack, syntax nodes, factories, and source locations.
+
 **Dependencies**:
 
  - common
