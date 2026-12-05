@@ -15,9 +15,9 @@ struct factory {
 	~factory();
 
 	void register_syntax(tokenizer &tokens) const;
-	void expect(tokenizer &tokens) const;
-	parse::syntax *produce(tokenizer &tokens) const;
-	bool is_next(tokenizer &tokens, int i) const;
+	void expect(tokenizer &tokens, std::any data=std::any()) const;
+	parse::syntax *produce(tokenizer &tokens, std::any data=std::any()) const;
+	bool is_next(tokenizer &tokens, int i, std::any data=std::any()) const;
 	bool found(tokenizer &tokens) const;
 	bool empty() const;
 };
