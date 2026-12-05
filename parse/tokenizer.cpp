@@ -440,7 +440,7 @@ bool tokenizer::found(string s)
 
 void tokenizer::insert(string name, string contents, std::any data)
 {
-	segment_index++;
+	segment_index = std::min(segment_index+1, (int)segments.size());
 
 	segments.insert(segments.begin() + segment_index, segment());
 	index.insert(index.begin() + segment_index, -1);
@@ -548,10 +548,21 @@ void tokenizer::normalize(int &segment_index, int &token_index, int &character_o
 		normalize_character(segment_index, character_index);
 		if (segment_index >= 0 && segment_index < (int)segments.size())
 		{
-			token_index = segments[segment_index].char_to_token(character_index);
-			character_offset = character_index - segments[segment_index].tokens[token_index].start;
+			segment &source = segments[segment_index];
+			if (!source.tokens.empty()) {
+				token_index = std::max(0, source.char_to_token(character_index));
+				character_offset = character_index - source.tokens[token_index].start;
+			} else {
+				token_index = -1;
+				character_offset = character_index;
+			}
 		}
 	}
+}
+
+static int source_character(const segment &source, int token_index, int character_offset)
+{
+	return token_index < 0 ? character_offset : source.tokens[token_index].start + character_offset;
 }
 
 string tokenizer::file(int segment_offset, int token_offset, int character_offset)
@@ -579,36 +590,31 @@ string tokenizer::line(int segment_offset, int token_offset, int character_offse
 	}
 
 	if (segment_offset >= 0 && segment_offset < (int)segments.size())
-		return segments[segment_offset].get_line(segments[segment_offset].char_to_line(segments[segment_offset].tokens[token_offset].start + character_offset));
+		return segments[segment_offset].get_line(segments[segment_offset].char_to_line(source_character(segments[segment_offset], token_offset, character_offset)));
 	else
 		return "";
+}
+
+static string format_location(segment &source, int character_index, string *line, string *space)
+{
+	int line_index = source.char_to_line(character_index);
+	int column_start = character_index - source.lines[line_index];
+	string line_str = source.get_line(line_index);
+	int column_end = get_column_end(line_str, column_start, space);
+	if (line != NULL)
+		*line = line_str;
+
+	return source.name + ":" + ::to_string(line_index+1) + ":" + ::to_string(column_start) + "-" + ::to_string(column_end);
 }
 
 string tokenizer::absolute_location(int segment_index, int character_index, string *line, string *space)
 {
 	normalize_character(segment_index, character_index);
-
+	if (segment_index == (int)segments.size() && character_index == 0 && !segments.empty())
+		return format_location(segments.back(), (int)segments.back().buffer.size(), line, space);
 	if (segment_index >= 0 && segment_index < (int)segments.size())
-	{
-		if (character_index >= 0 && character_index < (int)segments[segment_index].buffer.size())
-		{
-			int line_index = segments[segment_index].char_to_line(character_index);
-			int column_start = character_index - segments[segment_index].lines[line_index];
-			string line_str;
-			line_str = segments[segment_index].get_line(line_index);
-			string file = segments[segment_index].name;
-
-			int column_end = get_column_end(line_str, column_start, space);
-			if (line != NULL)
-				*line = line_str;
-
-			return file + ":" + ::to_string(line_index+1) + ":" + ::to_string(column_start) + "-" + ::to_string(column_end);
-		}
-		else
-			return "undefined";
-	}
-	else
-		return "undefined";
+		return format_location(segments[segment_index], character_index, line, space);
+	return "undefined";
 }
 
 string tokenizer::relative_location(int token_offset, int character_offset, string *line, string *space)
@@ -620,36 +626,14 @@ string tokenizer::relative_location(int token_offset, int character_offset, stri
 		normalize(segment_offset, token_offset, character_offset);
 	}
 
-	if (segment_offset >= (int)segments.size())
-	{
-		segment_offset = (int)segments.size()-1;
-		token_offset = (int)segments[segment_offset].tokens.size()-1;
-		character_offset = segments[segment_offset].tokens[token_offset].end;
+	if (segment_offset >= (int)segments.size() && !segments.empty()) {
+		segment &source = segments.back();
+		int end = source.tokens.empty() ? (int)source.buffer.size() : source.tokens.back().end;
+		return format_location(source, end, line, space);
 	}
-
 	if (segment_offset >= 0 && segment_offset < (int)segments.size())
-	{
-		if (token_offset >= 0 && token_offset < (int)segments[segment_offset].tokens.size())
-		{
-			int line_index = segments[segment_offset].char_to_line(segments[segment_offset].tokens[token_offset].start + character_offset);
-			int column_start = 0;
-			if (line_index < (int)segments[segment_offset].lines.size())
-				column_start = segments[segment_offset].tokens[token_offset].start + character_offset - segments[segment_offset].lines[line_index];
-
-			string line_str = segments[segment_offset].get_line(line_index);
-			string file = segments[segment_offset].name;
-
-			int column_end = get_column_end(line_str, column_start, space);
-			if (line != NULL)
-				*line = line_str;
-
-			return file + ":" + ::to_string(line_index+1) + ":" + ::to_string(column_start) + "-" + ::to_string(column_end);
-		}
-		else
-			return "undefined";
-	}
-	else
-		return "undefined";
+		return format_location(segments[segment_offset], source_character(segments[segment_offset], token_offset, character_offset), line, space);
+	return "undefined";
 }
 
 int tokenizer::line_number(int segment_offset, int token_offset, int character_offset)
@@ -662,7 +646,7 @@ int tokenizer::line_number(int segment_offset, int token_offset, int character_o
 	}
 
 	if (segment_offset >= 0 && segment_offset < (int)segments.size())
-		return segments[segment_offset].char_to_line(segments[segment_offset].tokens[token_offset].start + character_offset);
+		return segments[segment_offset].char_to_line(source_character(segments[segment_offset], token_offset, character_offset));
 	else
 		return -1;
 }
@@ -678,8 +662,9 @@ int tokenizer::line_offset(int segment_offset, int token_offset, int character_o
 
 	if (segment_offset >= 0 && segment_offset < (int)segments.size())
 	{
-		int line_index = segments[segment_offset].char_to_line(segments[segment_offset].tokens[token_offset].start + character_offset);
-		return segments[segment_offset].tokens[token_offset].start + character_offset - segments[segment_offset].lines[line_index];
+		int character_index = source_character(segments[segment_offset], token_offset, character_offset);
+		int line_index = segments[segment_offset].char_to_line(character_index);
+		return character_index - segments[segment_offset].lines[line_index];
 	}
 	else
 		return -1;
@@ -751,76 +736,84 @@ string tokenizer::curr()
 		return "";
 }
 
+static pair<int, int> token_position(const tokenizer &tokens, int relative)
+{
+	int size = (int)tokens.segments.size();
+	int source = tokens.segment_index;
+	if (relative > 0) {
+		for (; source >= 0 && source < size; ++source) {
+			int count = (int)tokens.segments[source].tokens.size();
+			int first = std::min(tokens.index[source]+1, count);
+			if (relative <= count-first)
+				return {source, first+relative-1};
+			relative -= count-first;
+		}
+	} else if (relative < 0) {
+		// Crossing backward exposes the previous segment's last visited token.
+		int end = source >= 0 && source < size ? tokens.index[source] : 0;
+		for (; source >= 0; --source) {
+			if (source < size && end+relative >= 0)
+				return {source, end+relative};
+			relative += std::max(0, end);
+			if (source > 0)
+				end = std::min(tokens.index[source-1]+1, (int)tokens.segments[source-1].tokens.size());
+		}
+	} else if (source >= 0 && source < size) {
+		int current = tokens.index[source];
+		if (current >= 0 && current < (int)tokens.segments[source].tokens.size())
+			return {source, current};
+	}
+	return {-1, -1};
+}
+
 string tokenizer::prev()
 {
-	int remainder = 1;
-	while (segment_index >= (int)segments.size() && index[segment_index] - remainder < 0)
-	{
-		remainder -= index[segment_index];
-		index[segment_index] = 0;
-		segment_index--;
-	}
-
-	if (segment_index < (int)segments.size())
-	{
-		index[segment_index] -= remainder;
-		return segments[segment_index].get_token(index[segment_index]);
-	}
-	else
+	auto [source, position] = token_position(*this, -1);
+	int first = source < 0 ? 0 : source;
+	for (int i = std::min(segment_index, (int)segments.size()-1); i > first; --i)
+		index[i] = -1;
+	if (source < 0) {
+		if (!segments.empty()) {
+			segment_index = 0;
+			index[0] = -1;
+		}
 		return "";
+	}
+	segment_index = source;
+	index[source] = position;
+	return curr();
 }
 
 string tokenizer::next()
 {
-	int remainder = 1;
-	while (segment_index < (int)segments.size() && index[segment_index] + remainder >= (int)segments[segment_index].tokens.size())
-	{
-		remainder -= segments[segment_index].tokens.size() - index[segment_index];
-		index[segment_index] = segments[segment_index].tokens.size();
-		segment_index++;
+	auto [source, position] = token_position(*this, 1);
+	int target = source < 0 ? (int)segments.size() : source;
+	while (segment_index >= 0 && segment_index < target) {
+		index[segment_index] = (int)segments[segment_index].tokens.size();
+		++segment_index;
 	}
-
-	if (segment_index < (int)segments.size())
-	{
-		index[segment_index] += remainder;
-		return segments[segment_index].get_token(index[segment_index]);
-	}
-	else
+	if (source < 0)
 		return "";
+	index[source] = position;
+	return curr();
 }
 
 string tokenizer::peek_type(int i)
 {
-	int temp_index = segment_index;
-	int inc = (i >= 0 ? 1 : -1);
-	while (temp_index < (int)segments.size() && temp_index >= 0 && (index[temp_index] + i >= (int)segments[temp_index].tokens.size() || index[temp_index]+i < 0))
-	{
-		i -= inc ? segments[temp_index].tokens.size() - index[temp_index] : -index[temp_index];
-		temp_index += inc;
+	auto [source, position] = token_position(*this, i);
+	if (source >= 0) {
+		int type = segments[source].tokens[position].type;
+		for (const auto &entry : token_registry)
+			if (entry.second.type == type)
+				return entry.first;
 	}
-
-	if (temp_index >= 0 && temp_index < (int)segments.size())
-		for (token_registry_iterator j = token_registry.begin(); j != token_registry.end(); j++)
-			if (j->second.type == segments[temp_index].tokens[index[temp_index] + i].type)
-				return j->first;
-
 	return "";
 }
 
 string tokenizer::peek(int i)
 {
-	int temp_index = segment_index;
-	int inc = (i >= 0 ? 1 : -1);
-	while (temp_index < (int)segments.size() && temp_index >= 0 && (index[temp_index] + i >= (int)segments[temp_index].tokens.size() || index[temp_index]+i < 0))
-	{
-		i -= inc ? segments[temp_index].tokens.size() - index[temp_index] : -index[temp_index];
-		temp_index += inc;
-	}
-
-	if (temp_index >= 0 && temp_index < (int)segments.size())
-		return segments[temp_index].get_token(index[temp_index] + i);
-	else
-		return "";
+	auto [source, position] = token_position(*this, i);
+	return source < 0 ? "" : segments[source].get_token(position);
 }
 
 bool tokenizer::segment_loaded(string name)
@@ -834,7 +827,7 @@ bool tokenizer::segment_loaded(string name)
 
 bool tokenizer::segment_loading(string name)
 {
-	for (int i = 0; i <= segment_index; i++)
+	for (int i = 0; i <= segment_index && i < (int)segments.size(); i++)
 		if (segments[i].name == name)
 			return true;
 
