@@ -52,11 +52,11 @@ segment segment::subseg(int character_index, int character_length)
 	result.name = name;
 	result.buffer = buffer.substr(character_index, character_length);
 	vector<int>::iterator start = upper_bound(lines.begin(), lines.end(), character_index);
-	vector<int>::iterator end = lower_bound(start, lines.end(), character_index+character_length);
+	vector<int>::iterator end = upper_bound(start, lines.end(), character_index+(int)result.buffer.size());
 	result.lines.reserve(end - start + 1);
 	result.lines.push_back(0);
-	for (vector<int>::iterator i = start+1; i != end; i++)
-		result.lines.push_back(*i - character_length);
+	for (vector<int>::iterator i = start; i != end; i++)
+		result.lines.push_back(*i - character_index);
 
 	return result;
 }

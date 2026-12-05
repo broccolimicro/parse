@@ -30,7 +30,7 @@ token white_space::consume(tokenizer &tokens, std::any data)
 	while (tokens.peek_char(1) == '\t' || tokens.peek_char(1) == ' ')
 		tokens.next_char();
 
-	result.end = tokens.offset;
+	result.end = tokens.offset+1;
 	return result;
 }
 

@@ -28,7 +28,7 @@ Construct a tokenizer, register all required tokens, then call `insert(name, con
 | `white_space`, `new_line` | Runs of spaces and tabs, and individual line feeds, respectively |
 | `line_comment`, `block_comment` | `//` up to the line feed, and `/* ... */` through the first closing delimiter |
 
-Discard whitespace and line-comment tokens for ordinary parsing. Their current consumers omit the final character from the stored lexeme when kept. For source-preserving tools, use the segment buffer or supply token types that retain the full trivia span.
+Discard whitespace and line-comment tokens when the grammar treats them as trivia. When kept, their lexemes include the full matched span. A line comment leaves the line feed for the newline token.
 
 ### Custom token types
 

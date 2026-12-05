@@ -34,6 +34,12 @@ token text::consume(tokenizer &tokens, std::any data)
 	while (!done)
 	{
 		character = tokens.next_char();
+		if (character == '\0')
+		{
+			tokens.token_error((string)"expected \'" + base + "\'", __FILE__, __LINE__);
+			tokens.prev_char();
+			break;
+		}
 
 		if (escaped)
 			escaped = false;
@@ -41,12 +47,6 @@ token text::consume(tokenizer &tokens, std::any data)
 			escaped = true;
 		else if (character == base)
 			done = true;
-		else if (character == '\0')
-		{
-			tokens.token_error((string)"expected \'" + base + "\'", __FILE__, __LINE__);
-			result.end = tokens.offset+1;
-			return result;
-		}
 	}
 
 	result.end = tokens.offset+1;

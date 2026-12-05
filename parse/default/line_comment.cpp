@@ -29,14 +29,13 @@ token line_comment::consume(tokenizer &tokens, std::any data)
 	tokens.next_char();
 
 	char character;
-
 	do
 	{
 		character = tokens.next_char();
 	} while (character != '\0' and character != '\n');
 	tokens.prev_char();
 
-	result.end = tokens.offset;
+	result.end = tokens.offset+1;
 	return result;
 }
 

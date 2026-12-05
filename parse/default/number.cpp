@@ -25,8 +25,6 @@ token number::consume(tokenizer &tokens, std::any data)
 	result.type = tokens.token_type<number>();
 	result.start = tokens.offset+1;
 
-	char character = tokens.peek_char(1);
-
 	enum
 	{
 		hexidecimal = 3,
@@ -54,6 +52,8 @@ token number::consume(tokenizer &tokens, std::any data)
 		tokens.next_char();
 	}
 
+	char character = tokens.peek_char(1);
+	int digits_start = tokens.offset+1;
 	while ((type == hexidecimal && ((character >= '0' && character <= '9') || (character >= 'a' && character <= 'f') || (character >= 'A' && character <= 'F'))) ||
 		   (type == decimal && (character >= '0' && character <= '9')) ||
 		   (type == octal && (character >= '0' && character <= '7')) ||
@@ -62,6 +62,9 @@ token number::consume(tokenizer &tokens, std::any data)
 		tokens.next_char();
 		character = tokens.peek_char(1);
 	}
+
+	if (type != decimal && tokens.offset+1 == digits_start)
+		tokens.token_error("numeric prefix has no digits", __FILE__, __LINE__, 1);
 
 	if (type == decimal && character == '.' && tokens.peek_char(2) >= '0' && tokens.peek_char(2) <= '9')
 	{
